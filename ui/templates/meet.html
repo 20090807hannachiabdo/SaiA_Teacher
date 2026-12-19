@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SaiA Teacher</title>
+    <link rel="icon" href="{{ url_for('static', filename='img/logo.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style/meet.css') }}">
+</head>
+<body>
+    <header>
+        <img id="logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="">
+        <strong>SaiA Teacher</strong>
+        <span id="status">{{ t.connecting }}</span>
+        <time id="timer" dir="ltr">00:00</time>
+    </header>
+
+    <main id="room">
+        <section id="stage">
+            <div id="videos">
+                <div class="tile" id="teacher-tile">
+                    {% if teacher.image_path %}
+                    <img src="/{{ teacher.image_path | replace('ui/', '', 1) }}" alt="">
+                    {% endif %}
+                    <span class="name">{{ teacher.username or t.teacher }}</span>
+                </div>
+                <div class="tile" id="student-tile">
+                    <video id="camera" autoplay muted playsinline hidden></video>
+                    <span class="name">{{ config.student or t.you }}</span>
+                </div>
+            </div>
+
+            <div id="board-wrap">
+                <svg id="board" viewBox="0 0 1000 600" direction="ltr"
+                     xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+        </section>
+
+        <aside>
+            <h2>{{ t.chat }}</h2>
+            <div id="messages"></div>
+            <div id="chips" hidden></div>
+            <div id="exam-bar" hidden>
+                <button type="button" data-say="start">Full test</button>
+                <button type="button" data-say="listening">Listening</button>
+                <button type="button" data-say="reading">Reading</button>
+                <button type="button" data-say="writing">Writing</button>
+                <button type="button" data-say="speaking">Speaking</button>
+                <button type="button" data-say="stop" class="danger">Stop</button>
+            </div>
+            <form id="form">
+                <input type="file" id="file" multiple hidden accept="{{ config.accept }}">
+                <button type="button" id="attach" title="{{ t.attach }}" aria-label="{{ t.attach }}" disabled>📎</button>
+                <input id="input" autocomplete="off" placeholder="{{ t.placeholder }}" disabled>
+                <button id="send" disabled>{{ t.send }}</button>
+            </form>
+        </aside>
+    </main>
+
+    <footer>
+        <button id="mic" aria-pressed="false">{{ t.mic }}</button>
+        <button id="cam" aria-pressed="false">{{ t.camera }}</button>
+        <select id="cameras" title="{{ t.camera }}" aria-label="{{ t.camera }}" hidden></select>
+        <button id="pause">{{ t.pause }}</button>
+        <button id="toggle-board">{{ t.board }}</button>
+        <button id="end" class="danger">{{ t.end }}</button>
+    </footer>
+
+    <script>
+        window.CONFIG = {{ config | tojson }};
+        window.T = {{ t | tojson }};
+    </script>
+    <script src="{{ url_for('static', filename='js/tools.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/meet.js') }}"></script>
+</body>
+</html>
