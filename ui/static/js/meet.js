@@ -124,6 +124,78 @@
         waiting = null;
     }
 
+    // ---------- Meeting settings ----------
+    // Saved in a cookie: the local server gets a new port on each run, which would reset localStorage
+    const prefs = { delay: 3, voice: 1, rate: 1, volume: 1, size: 14 };
+    try {
+        Object.assign(prefs, JSON.parse(decodeURIComponent(document.cookie.match(/saia_prefs=([^;]+)/)[1])));
+    } catch { /* first visit: keep the defaults */ }
+
+    const WORDS = {
+        ar: { title: "إعدادات الحصة", delay: "إرسال كلامي بعد صمت", voice: "صوت المعلم", rate: "سرعة الصوت",
+              volume: "مستوى الصوت", size: "حجم خط المحادثة", on: "مفعّل", off: "مغلق", s: "ث" },
+        fr: { title: "Réglages du cours", delay: "Envoyer après un silence de", voice: "Voix du professeur", rate: "Vitesse de la voix",
+              volume: "Volume", size: "Taille du texte", on: "Activée", off: "Coupée", s: "s" },
+        en: { title: "Meeting settings", delay: "Send my speech after silence of", voice: "Teacher voice", rate: "Voice speed",
+              volume: "Volume", size: "Chat text size", on: "On", off: "Off", s: "s" },
+    };
+    const W = WORDS[document.documentElement.lang] || WORDS.en;
+    const OPTIONS = {
+        delay: [1, 3, 5].map((v) => [v, `${v} ${W.s}`]),
+        voice: [[1, W.on], [0, W.off]],
+        rate: [[0.85, "0.85×"], [1, "1×"], [1.15, "1.15×"], [1.3, "1.3×"]],
+        volume: [[0.3, "30%"], [0.6, "60%"], [1, "100%"]],
+        size: [[14, "A"], [16, "A+"], [19, "A++"]],
+    };
+
+    const textStyle = document.head.appendChild(document.createElement("style"));
+
+    function applyPrefs() {
+        textStyle.textContent = `.msg { font-size: ${prefs.size}px; }`;
+        if (player) {
+            player.volume = prefs.volume;
+            player.playbackRate = prefs.rate;
+        }
+    }
+
+    function buildSettings() {
+        const box = document.createElement("dialog");
+        box.style.cssText = "margin:auto;width:min(380px,92vw);padding:20px;border:1px solid var(--line);"
+            + "border-radius:var(--radius);background:var(--card);color:var(--fg)";
+        const title = box.appendChild(document.createElement("h3"));
+        title.textContent = `⚙ ${W.title}`;
+        Object.entries(OPTIONS).forEach(([key, choices]) => {
+            const row = box.appendChild(document.createElement("label"));
+            row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px";
+            row.appendChild(document.createElement("span")).textContent = W[key];
+            const select = row.appendChild(document.createElement("select"));
+            select.style.cssText = "padding:6px 12px;border-radius:10px;border:0;background:var(--soft);color:var(--fg);font:inherit";
+            choices.forEach(([value, label]) => select.add(new Option(label, value)));
+            select.value = prefs[key];
+            select.onchange = () => {
+                prefs[key] = Number(select.value);
+                document.cookie = `saia_prefs=${encodeURIComponent(JSON.stringify(prefs))};max-age=31536000;path=/;SameSite=Strict`;
+                if (key === "voice" && !prefs.voice) {
+                    hush();
+                    refresh();
+                }
+                applyPrefs();
+            };
+        });
+        const close = box.appendChild(document.createElement("button"));
+        close.textContent = "✓";
+        close.style.cssText = "display:block;width:100%;margin-top:18px";
+        close.onclick = () => box.close();
+        document.body.appendChild(box);
+
+        const open = document.createElement("button");
+        open.textContent = "⚙";
+        open.title = W.title;
+        open.setAttribute("aria-label", W.title);
+        open.onclick = () => box.showModal();
+        $("end").before(open);
+    }
+
     // ---------- الكلام (المعلم يتكلم) ----------
     // الصوت يأتي من الخادم، وصوت المتصفح احتياطي
     let speaking = 0, pending = "", turn = 0, player = null;
@@ -134,6 +206,7 @@
             const url = URL.createObjectURL(blob);
             const end = () => { URL.revokeObjectURL(url); done(); };
             player = new Audio(url);
+            applyPrefs();
             player.onended = player.onerror = end;
             player.play().catch(end);
         });
@@ -144,6 +217,8 @@
             if (!window.speechSynthesis) return done();
             const u = new SpeechSynthesisUtterance(text);
             u.lang = CONFIG.speech;
+            u.rate = prefs.rate;
+            u.volume = prefs.volume;
             u.voice = speechSynthesis.getVoices()
                 .find((v) => v.lang.startsWith(CONFIG.speech.slice(0, 2))) || null;
             u.onend = u.onerror = done;
@@ -153,7 +228,7 @@
 
     function say(text) {
         text = text.replace(/[*#_`]/g, "").trim();
-        if (!text || paused || ended) return;
+        if (!text || paused || ended || !prefs.voice) return;
         const current = turn;
         // نطلب الصوت فوراً، ونشغّل الجمل بالترتيب
         const audio = post("tts", { session, text })
@@ -206,7 +281,7 @@
     let micOn = false, listening = false, recognizer = null;
 
     // Wait for the student to finish: longer if the sentence sounds unfinished
-    const PAUSE_MS = 3000, THINKING_MS = 7000;
+    const THINKING_EXTRA = 4;  // seconds added when the sentence sounds unfinished
     const UNFINISHED = new Set(("and but or because so if then that which with to of in the a an my is are i "
         + "um uh er erm well like et mais ou parce donc que de le la un une euh "
         + "و أو لكن لأن إن أن ثم في من على إلى الذي التي يعني مثلا مم آآ امم").split(" "));
@@ -235,6 +310,9 @@
         window.holdSpeech = null;
     }
 
+    buildSettings();
+    applyPrefs();
+
     // IELTS buttons send the exact words that the backend understands
     $("exam-bar").hidden = !CONFIG.exam;
     $("exam-bar").onclick = (event) => {
@@ -252,7 +330,7 @@
             const text = heard.join(" ");
             heard = [];
             send(text);
-        }, UNFINISHED.has(last) ? THINKING_MS : PAUSE_MS);
+        }, (prefs.delay + (UNFINISHED.has(last) ? THINKING_EXTRA : 0)) * 1000);
     }
 
     function syncMic() {
@@ -454,6 +532,8 @@
             if (data.files.length) addMessage("teacher", `${T.loaded}:\n` + data.files.map((n) => `📎 ${n}`).join("\n"));
             data.errors.forEach((error) => addMessage("error", error));
             refresh();
+            // "Start IELTS test" in the settings page opens the room with this flag
+            if (new URLSearchParams(location.search).has("autostart")) send("start");
         })
         .catch((error) => {
             addMessage("error", error.message);
