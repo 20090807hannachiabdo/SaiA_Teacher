@@ -41,16 +41,76 @@ UPDATE OR IGNORE ai_models
 SET litellm_model = 'deepseek/deepseek-v4-pro', model_name = 'DeepSeek V4 Pro'
 WHERE litellm_model = 'deepseek/deepseek-reasoner';
 
+UPDATE OR IGNORE ai_models
+SET litellm_model = 'openai/gpt-6.2-sol', model_name = 'GPT-6.2 Sol'
+WHERE litellm_model = 'openai/gpt-4.1';
+
+UPDATE OR IGNORE ai_models
+SET litellm_model = 'meta/muse-spark-1.3', model_name = 'Muse Spark 1.3'
+WHERE litellm_model = 'meta-llama/llama-4-maverick';
+
 UPDATE settings SET selected_model = 'DeepSeek V4 Pro' WHERE selected_model = 'DeepSeek R1';
+UPDATE settings SET selected_model = 'GPT-6.2 Sol' WHERE selected_model = 'GPT';
+UPDATE settings SET selected_model = 'Muse Spark 1.3' WHERE selected_model = 'Llama 4 Maverick';
 
 INSERT OR IGNORE INTO ai_models
 (model_name, provider, litellm_model, model_type, billing)
 VALUES
 ('Gemini Flash', 'Google', 'gemini/gemini-3.5-flash-lite', 'cloud', 'free'),
-('GPT', 'OpenAI', 'openai/gpt-4.1', 'cloud', 'paid'),
+('Gemini 3.7 Flash', 'Google', 'gemini/gemini-3.7-flash', 'cloud', 'paid'),
+('Gemini Pro', 'Google', 'gemini/gemini-3.1-pro-preview', 'cloud', 'paid'),
+('GPT-6.2 Sol', 'OpenAI', 'openai/gpt-6.2-sol', 'cloud', 'paid'),
+('GPT-6.2 Astra', 'OpenAI', 'openai/gpt-6.2-astra', 'cloud', 'paid'),
+('GPT-5.6 Luna', 'OpenAI', 'openai/gpt-5.6-luna', 'cloud', 'paid'),
 ('Claude Sonnet', 'Anthropic', 'anthropic/claude-sonnet-5-5', 'cloud', 'paid'),
+('Claude Opus', 'Anthropic', 'anthropic/claude-opus-5-5', 'cloud', 'paid'),
+('Claude Haiku', 'Anthropic', 'anthropic/claude-haiku-5-5', 'cloud', 'paid'),
 ('DeepSeek V4 Pro', 'DeepSeek', 'deepseek/deepseek-v4-pro', 'cloud', 'paid'),
-('Llama 4 Maverick', 'Meta', 'meta-llama/llama-4-maverick', 'cloud', 'paid');
+('DeepSeek Flash', 'DeepSeek', 'deepseek/deepseek-flash', 'cloud', 'paid'),
+('Muse Spark 1.3', 'Meta', 'meta/muse-spark-1.3', 'cloud', 'paid'),
+('Muse Wonder', 'Meta', 'meta/muse-wonder', 'cloud', 'paid'),
+('Muse Ember', 'Meta', 'meta/muse-ember-1.0', 'cloud', 'paid');
+
+-- Free models (checked December 2026; free limits change often)
+INSERT OR IGNORE INTO ai_models (model_name, provider, litellm_model, model_type, billing)
+VALUES
+('Gemini 3.1 Flash Lite', 'Google', 'gemini/gemini-3.1-flash-lite', 'cloud', 'free'),
+('GPT-OSS 120B', 'Groq', 'groq/openai/gpt-oss-120b', 'cloud', 'free'),
+('GPT-OSS 20B', 'Groq', 'groq/openai/gpt-oss-20b', 'cloud', 'free'),
+('Qwen 3.8 27B', 'Groq', 'groq/qwen/qwen3.8-27b', 'cloud', 'free'),
+('Free Router', 'OpenRouter', 'openrouter/openrouter/free', 'cloud', 'free'),
+('Gemma 4 31B', 'OpenRouter', 'openrouter/google/gemma-4-31b-it:free', 'cloud', 'free'),
+('Nemotron 3 Ultra', 'OpenRouter', 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free', 'cloud', 'free');
+
+-- Tag shown next to each model in the lesson setup page: premium / balanced / fast / economy
+CREATE TABLE IF NOT EXISTS model_tiers (
+    litellm_model TEXT PRIMARY KEY,
+    tier TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO model_tiers (litellm_model, tier)
+VALUES
+('gemini/gemini-3.1-pro-preview', 'premium'),
+('gemini/gemini-3.7-flash', 'balanced'),
+('gemini/gemini-3.5-flash-lite', 'fast'),
+('openai/gpt-6.2-astra', 'premium'),
+('openai/gpt-6.2-sol', 'balanced'),
+('openai/gpt-5.6-luna', 'economy'),
+('anthropic/claude-opus-5-5', 'premium'),
+('anthropic/claude-sonnet-5-5', 'balanced'),
+('anthropic/claude-haiku-5-5', 'fast'),
+('deepseek/deepseek-v4-pro', 'premium'),
+('deepseek/deepseek-flash', 'economy'),
+('gemini/gemini-3.1-flash-lite', 'fast'),
+('groq/openai/gpt-oss-120b', 'balanced'),
+('groq/openai/gpt-oss-20b', 'fast'),
+('groq/qwen/qwen3.8-27b', 'balanced'),
+('openrouter/openrouter/free', 'economy'),
+('openrouter/google/gemma-4-31b-it:free', 'balanced'),
+('openrouter/nvidia/nemotron-3-ultra-550b-a55b:free', 'premium'),
+('meta/muse-wonder', 'premium'),
+('meta/muse-spark-1.3', 'balanced'),
+('meta/muse-ember-1.0', 'economy');
 
 
 -- Lesson memory: kept between lessons per student, teacher and subject
@@ -232,6 +292,3 @@ VALUES
             and encourage improvement.
              Always communicate naturally in English and adapt your teaching style to the student level.'
 );
--- The IELTS test is run by the app (buttons and keywords), not by the model (applied once)
-UPDATE curricula SET prompt = '[v3] IELTS Academic mock test. The app itself runs the exam: it shows the sheets, counts the time and keeps the order (Listening, Reading, Writing, Speaking). You never create exam sheets, questions or scores, and you never call any ielts_ tool. If the student wants to take the test or one section, tell them in one short sentence to press the Full test / Listening / Reading / Writing / Speaking button under the chat (or to type: start). Between tests you may explain IELTS question types, strategies and the band criteria, briefly and in English, one idea at a time.'
-WHERE id = 31 AND prompt NOT LIKE '[v3]%';
