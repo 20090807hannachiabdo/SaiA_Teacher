@@ -1,7 +1,6 @@
 import json
 import os
 import sqlite3
-from contextlib import contextmanager
 from pathlib import Path
 
 from dotenv import dotenv_values, set_key
@@ -71,60 +70,54 @@ class DatabaseManager(Createdata):
         self.create_database()
         self.create_environment()
 
-    # ---------- helpers: every query opens, commits and closes its own connection ----------
-    @contextmanager
-    def _connect(self):
-        conn = sqlite3.connect(self.database_path)
-        conn.row_factory = sqlite3.Row
-        try:
-            with conn:  # commit or roll back
-                yield conn
-        finally:
-            conn.close()
-
-    def _all(self, sql, params=()):
-        with self._connect() as conn:
-            return [dict(row) for row in conn.execute(sql, params).fetchall()]
-
-    def _one(self, sql, params=()):
-        with self._connect() as conn:
-            row = conn.execute(sql, params).fetchone()
-        return dict(row) if row else None
-
-    def _run(self, sql, params=()):
-        with self._connect() as conn:
-            conn.execute(sql, params)
-
-    @staticmethod
-    def lesson_key(username, teacher, subject):
-        """The key that saves the conversation of one lesson."""
-        return "|".join(str(part or "") for part in (username, teacher, subject))
-
-    # ---------- models, teachers, settings ----------
     def get_model(self, model_name):
-        return self._one(
-            "SELECT * FROM ai_models WHERE model_name = ? AND is_active = 1 LIMIT 1",
-            (model_name,)
-        )
+        with sqlite3.connect(self.database_path) as conn:
+            conn.row_factory = sqlite3.Row
 
-    def get_models(self):
-        return self._all("SELECT * FROM ai_models WHERE is_active = 1")
+            result = conn.execute(
+                """
+                SELECT *
+                FROM ai_models
+                WHERE model_name = ?
+                AND is_active = 1
+                LIMIT 1
+                """,
+                (model_name,)
+            ).fetchone()
+
+        return dict(result) if result else None
 
     def get_teacher(self, username):
-        return self._one("SELECT * FROM ai_teachers WHERE username = ? LIMIT 1", (username,))
+        with sqlite3.connect(self.database_path) as conn:
+            conn.row_factory = sqlite3.Row
 
-    def get_teachers(self):
-        return self._all("SELECT * FROM ai_teachers")
+            result = conn.execute(
+                "SELECT * FROM ai_teachers WHERE username = ? LIMIT 1",
+                (username,)
+            ).fetchone()
+
+        return dict(result) if result else None
 
     def get_settings(self):
-        return self._one("SELECT * FROM settings WHERE id = 1") or {}
+        with sqlite3.connect(self.database_path) as conn:
+            conn.row_factory = sqlite3.Row
+
+            result = conn.execute(
+                "SELECT * FROM settings WHERE id = 1"
+            ).fetchone()
+
+        return dict(result) if result else {}
 
     def update_setting(self, key, value):
         if key not in self.SETTINGS_COLUMNS:
             raise ValueError(f"Unknown setting: {key}")
-        self._run(f"UPDATE settings SET {key} = ? WHERE id = 1", (value,))
 
-    # ---------- API keys and Gmail (.env file) ----------
+        with sqlite3.connect(self.database_path) as conn:
+            conn.execute(
+                f"UPDATE settings SET {key} = ? WHERE id = 1",
+                (value,)
+            )
+
     def get_api_key(self, provider):
         name = KEY_NAMES.get(provider, f"{provider.upper()}_API_KEY")
         return dotenv_values(self.env_path).get(name)
@@ -133,51 +126,101 @@ class DatabaseManager(Createdata):
         name = KEY_NAMES.get(provider, f"{provider.upper()}_API_KEY")
         set_key(self.env_path, name, value)
 
+    def get_models(self):
+        with sqlite3.connect(self.database_path) as conn:
+            conn.row_factory = sqlite3.Row
+
+            rows = conn.execute(
+                "SELECT m.*, t.tier FROM ai_models m "
+                "LEFT JOIN model_tiers t ON t.litellm_model = m.litellm_model "
+                "WHERE m.is_active = 1 "
+                "ORDER BY m.provider, CASE t.tier WHEN 'premium' THEN 0 WHEN 'balanced' THEN 1 "
+                "WHEN 'fast' THEN 2 ELSE 3 END, m.id"
+            ).fetchall()
+
+        return [dict(row) for row in rows]
+
     def set_gmail(self, sender, password):
         set_key(self.env_path, "SENDER_EMAIL", sender)
         set_key(self.env_path, "APP_PASSWORD", password)
 
-    # ---------- conversation history ----------
+    @staticmethod
+    def lesson_key(username, teacher, subject):
+        """The key that keeps one lesson memory per student, teacher and subject."""
+        return "|".join(str(part or "") for part in (username, teacher, subject))
+
     def add_history(self, lesson_key, line):
-        self._run("INSERT INTO lesson_history (lesson_key, line) VALUES (?, ?)", (lesson_key, line))
+        with sqlite3.connect(self.database_path) as conn:
+            conn.execute(
+                "INSERT INTO lesson_history (lesson_key, line) VALUES (?, ?)",
+                (lesson_key, line)
+            )
 
     def get_history(self, lesson_key, limit=30):
-        rows = self._all(
-            "SELECT line FROM lesson_history WHERE lesson_key = ? ORDER BY id DESC LIMIT ?",
-            (lesson_key, limit)
-        )
-        return [row["line"] for row in reversed(rows)]
+        with sqlite3.connect(self.database_path) as conn:
+            rows = conn.execute(
+                "SELECT line FROM lesson_history WHERE lesson_key = ? "
+                "ORDER BY id DESC LIMIT ?",
+                (lesson_key, limit)
+            ).fetchall()
 
-    # ---------- curricula ----------
+        return [row[0] for row in reversed(rows)]
+
     def get_curricula(self, language="en"):
         column = language if language in ("ar", "fr", "en") else "en"
-        rows = self._all(f"SELECT name_{column} AS name FROM curricula ORDER BY id")
-        return [row["name"] for row in rows]
+
+        with sqlite3.connect(self.database_path) as conn:
+            rows = conn.execute(
+                f"SELECT name_{column} FROM curricula ORDER BY id"
+            ).fetchall()
+
+        return [row[0] for row in rows]
 
     def get_curriculum_prompt(self, name):
-        row = self._one("SELECT prompt FROM curricula WHERE ? IN (name_ar, name_fr, name_en)", (name,))
-        return row["prompt"] if row else ""
+        with sqlite3.connect(self.database_path) as conn:
+            row = conn.execute(
+                "SELECT prompt FROM curricula WHERE ? IN (name_ar, name_fr, name_en)",
+                (name,)
+            ).fetchone()
 
-    # ---------- saved lessons ----------
+        return row[0] if row else ""
+
     def add_lesson(self, values):
-        self._run(
-            "INSERT INTO lessons (username, subject, teacher, model, curriculum, "
-            "teacher_language, days, start, duration, files) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            values
-        )
+        with sqlite3.connect(self.database_path) as conn:
+            conn.execute(
+                "INSERT INTO lessons (username, subject, teacher, model, curriculum, "
+                "teacher_language, days, start, duration, files) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                values
+            )
 
     def get_lessons(self):
-        return self._all("SELECT * FROM lessons ORDER BY start, id")
+        with sqlite3.connect(self.database_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute("SELECT * FROM lessons ORDER BY start, id").fetchall()
+
+        return [dict(row) for row in rows]
 
     def set_lesson_files(self, lesson_id, files):
-        self._run("UPDATE lessons SET files = ? WHERE id = ?", (files, lesson_id))
+        with sqlite3.connect(self.database_path) as conn:
+            conn.execute("UPDATE lessons SET files = ? WHERE id = ?", (files, lesson_id))
 
     def delete_lesson(self, lesson_id):
-        self._run("DELETE FROM lessons WHERE id = ?", (lesson_id,))
+        with sqlite3.connect(self.database_path) as conn:
+            conn.execute("DELETE FROM lessons WHERE id = ?", (lesson_id,))
 
-    # ---------- IELTS question bank ----------
     def get_ielts(self, kind):
-        row = self._one("SELECT content FROM ielts_bank WHERE kind = ? ORDER BY RANDOM() LIMIT 1", (kind,))
-        if row is None:
-            raise LookupError(f"No IELTS questions of kind: {kind}")
-        return json.loads(row["content"])
+        with sqlite3.connect(self.database_path) as conn:
+            row = conn.execute(
+                "SELECT content FROM ielts_bank WHERE kind = ? ORDER BY RANDOM() LIMIT 1",
+                (kind,)
+            ).fetchone()
+
+        return json.loads(row[0])
+
+    def get_teachers(self):
+        with sqlite3.connect(self.database_path) as conn:
+            conn.row_factory = sqlite3.Row
+
+            rows = conn.execute("SELECT * FROM ai_teachers").fetchall()
+
+        return [dict(row) for row in rows]
