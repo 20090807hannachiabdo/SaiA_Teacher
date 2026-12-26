@@ -5,7 +5,9 @@ import tkinter as tk
 import webbrowser
 from datetime import datetime, timedelta
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
+
+import customtkinter as ctk
 
 from ui.i18n import LESSONS
 
@@ -47,7 +49,7 @@ def show_lessons(app):
     app.button(app, words["add"], lambda: show_form(app), accent=True).pack(padx=32, anchor=app.anchor)
 
     holder = tk.Canvas(app, bg=app.c["bg"], highlightthickness=0)
-    bar = ttk.Scrollbar(app, orient="vertical", command=holder.yview)
+    bar = ctk.CTkScrollbar(app, command=holder.yview)
     cards = tk.Frame(holder, bg=app.c["bg"])
     window = holder.create_window(0, 0, window=cards, anchor="nw")
     cards.bind("<Configure>", lambda e: holder.config(scrollregion=holder.bbox("all")))
@@ -94,7 +96,7 @@ def draw_card(app, parent, lesson, words):
     row.pack(fill="x")
     enter = app.button(row, words["resume"], lambda: open_lesson(app, lesson), accent=True)
     if state == "soon":
-        enter.config(state="disabled", text=f"🔒 {words['resume']}")
+        enter.configure(state="disabled", text=f"🔒 {words['resume']}")
     enter.pack(side=app.side)
     app.button(row, words["history"], lambda: show_history(app, lesson, words)).pack(side=app.side, padx=6)
     app.button(row, words["files"], lambda: add_files(app, lesson)).pack(side=app.side)
@@ -109,24 +111,26 @@ def open_lesson(app, lesson):
         app.db.update_setting(key, lesson[key])
     app.db.update_setting("initial_prompt", "")
     try:
+        from core.server import start_classroom
         files = [f for f in json.loads(lesson["files"]) if Path(f).exists()]
-        webbrowser.open(app.start_classroom(lesson["model"], lesson["teacher"], files))
+        webbrowser.open(start_classroom(lesson["model"], lesson["teacher"], files))
     except Exception as e:
         messagebox.showerror("SaiA Teacher", str(e))
 
 
 def show_history(app, lesson, words):
-    key = app.db.lesson_key(lesson["username"], lesson["teacher"], lesson["subject"])
+    key = app.db.lesson_key(lesson['username'], lesson['teacher'], lesson['subject'])
     lines = app.db.get_history(key, 100)
-    view = tk.Toplevel(app)
+    view = ctk.CTkToplevel(app)
+    view._iconbitmap_method_called = True  # keep the app icon
     view.title(f"{words['history']} - {lesson['subject']}")
     view.geometry("640x520")
-    text = tk.Text(view, wrap="word", bg=app.c["bg"], fg=app.c["fg"], font=("Segoe UI", 11), padx=14, pady=14)
+    text = ctk.CTkTextbox(view, wrap="word", fg_color=app.c["bg"], text_color=app.c["fg"], font=("Segoe UI", 15))
     text.pack(fill="both", expand=True)
     # Hide the whiteboard commands, keep the conversation
     clean = [re.split(r'```|\{\s*"tool"', line)[0].strip() for line in lines]
     text.insert("1.0", "\n\n".join(c for c in clean if c and not c.startswith(("System:", "Tool result"))) or words["empty"])
-    text.config(state="disabled")
+    text.configure(state="disabled")
 
 
 def add_files(app, lesson):
@@ -151,21 +155,18 @@ def show_form(app):
     form = tk.Frame(app, bg=app.c["bg"])
     form.pack(fill="x", padx=48)
 
-    def field(label, widget_type, **options):
-        app.label(form, label).pack(fill="x", pady=(8, 2))
-        widget = widget_type(form, **options)
+    def field(label, widget):
+        app.label(form, label).pack(fill="x", pady=(6, 1))
         widget.pack(fill="x")
         return widget
 
-    name = field(words["name"], tk.Entry, font=("Segoe UI", 11))
+    name = field(words["name"], app.entry(form))
     name.insert(0, app.settings["username"])
-    subject = field(words["subject"], tk.Entry, font=("Segoe UI", 11))
-    teacher = field(words["teacher"], ttk.Combobox, state="readonly",
-                    values=[t["username"] for t in app.db.get_teachers()])
-    model = field(words["model"], ttk.Combobox, state="readonly",
-                  values=[m["model_name"] for m in app.db.get_models()])
-    curriculum = field(words["curriculum"], ttk.Combobox, values=app.db.get_curricula(language))
-    teach_in = field(words["language"], ttk.Combobox, state="readonly", values=["العربية", "Français", "English"])
+    subject = field(words["subject"], app.entry(form))
+    teacher = field(words["teacher"], app.combo(form, [t["username"] for t in app.db.get_teachers()]))
+    model = field(words["model"], app.combo(form, [m["model_name"] for m in app.db.get_models()]))
+    curriculum = field(words["curriculum"], app.combo(form, app.db.get_curricula(language), state="normal"))
+    teach_in = field(words["language"], app.combo(form, ["العربية", "Français", "English"]))
     teach_in.current(0)
 
     app.label(form, words["schedule"]).pack(fill="x", pady=(10, 2))
@@ -173,10 +174,10 @@ def show_form(app):
     row.pack(fill="x")
     chosen_days = [tk.BooleanVar(master=form) for _ in range(7)]
     for day, variable in zip(words["days"], chosen_days):
-        tk.Checkbutton(row, text=day, variable=variable, bg=app.c["bg"], fg=app.c["fg"],
-                       selectcolor=app.c["card"]).pack(side=app.side)
-    start = field(words["start"], tk.Entry, font=("Segoe UI", 11))
-    duration = field(words["duration"], tk.Entry, font=("Segoe UI", 11))
+        ctk.CTkCheckBox(row, text=day, variable=variable, width=90,
+                        text_color=app.c["fg"]).pack(side=app.side)
+    start = field(words["start"], app.entry(form))
+    duration = field(words["duration"], app.entry(form))
     duration.insert(0, "60")
 
     def save():
