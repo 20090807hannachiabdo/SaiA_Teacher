@@ -95,3 +95,24 @@ LESSONS = {
     'fr': {'title': 'Reprendre un cours', 'add': 'Nouveau cours', 'empty': 'Aucun cours enregistré', 'resume': 'Continuer le cours', 'history': 'Historique', 'files': 'Ajouter des fichiers', 'delete': 'Supprimer', 'confirm': 'Supprimer ce cours ?', 'name': "Nom de l'élève", 'subject': 'Matière', 'teacher': 'Professeur', 'model': 'Modèle', 'curriculum': 'Programme', 'language': 'Langue du professeur', 'schedule': 'Jours (laisser vide pour un cours libre)', 'start': 'Heure de début (ex. 17:30)', 'duration': 'Durée en minutes', 'save': 'Enregistrer', 'fill': 'Remplissez les champs requis', 'bad_time': 'Heure ou durée invalide', 'free': 'Disponible', 'ready': 'Début dans {time}, vous pouvez entrer', 'late': 'Vous avez {time} de retard', 'soon': 'Bientôt, dans {time}', 'day': 'j', 'hour': 'h', 'minute': 'min', 'days': ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']},
     'en': {'title': 'Resume lessons', 'add': 'New lesson', 'empty': 'No saved lessons yet', 'resume': 'Continue lesson', 'history': 'History', 'files': 'Add files', 'delete': 'Delete', 'confirm': 'Delete this lesson?', 'name': 'Student name', 'subject': 'Subject', 'teacher': 'Teacher', 'model': 'Model', 'curriculum': 'Curriculum', 'language': 'Teacher language', 'schedule': 'Week days (leave empty for an open lesson)', 'start': 'Start time (e.g. 17:30)', 'duration': 'Duration in minutes', 'save': 'Save', 'fill': 'Fill in the required fields', 'bad_time': 'Invalid time or duration', 'free': 'Available now', 'ready': 'Starts in {time}, you can enter now', 'late': 'You are {time} late', 'soon': 'Coming up in {time}', 'day': 'd', 'hour': 'h', 'minute': 'min', 'days': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']},
 }
+
+
+# Model tier tags (the optional "tier" column of the models table)
+TIERS = {
+    "ar": {"fast": "سريع", "balanced": "متوازن", "economy": "اقتصادي", "premium": "الأقوى"},
+    "fr": {"fast": "Rapide", "balanced": "Équilibré", "economy": "Économique", "premium": "Premium"},
+    "en": {"fast": "Fast", "balanced": "Balanced", "economy": "Economy", "premium": "Premium"},
+}
+
+# Direct IELTS test card on the settings page
+IELTS = {
+    "ar": {"title": "اختبار IELTS التجريبي", "note": "اختر النموذج، ويبدأ المعلم James الاختبار كاملاً مباشرة، ثم تحصل على شهادة.",
+           "start": "ابدأ اختبار IELTS", "name": "اكتب اسمك كما تريده في الشهادة"},
+    "fr": {"title": "Test blanc IELTS", "note": "Choisissez le modèle : James lance le test complet, puis vous recevez un certificat.",
+           "start": "Commencer le test IELTS", "name": "Votre nom pour le certificat"},
+    "en": {"title": "IELTS practice test", "note": "Pick a model. James starts the full test, and you get a certificate at the end.",
+           "start": "Start IELTS test", "name": "Your name for the certificate"},
+}
+IELTS['ar'].update({'results': 'نتائجي', 'empty': 'لا توجد نتائج بعد', 'certificate': 'طباعة الشهادة', 'opening': 'جاري فتح الحصة...', 'checking': 'جاري فحص المفتاح...', 'ok': 'تم الحفظ، المفتاح يعمل', 'bad': 'المفتاح مرفوض، تأكد من نسخه كاملاً', 'unknown': 'تم الحفظ، لكن تعذر فحص المفتاح', 'get_key': 'احصل على مفتاح'})
+IELTS['fr'].update({'results': 'Mes résultats', 'empty': 'Aucun résultat pour le moment', 'certificate': 'Imprimer le certificat', 'opening': 'Ouverture du cours...', 'checking': 'Vérification de la clé...', 'ok': 'Enregistrée : la clé fonctionne', 'bad': 'Clé refusée, copiez-la en entier', 'unknown': 'Enregistrée, mais impossible de la vérifier', 'get_key': 'Obtenir une clé'})
+IELTS['en'].update({'results': 'My results', 'empty': 'No results yet', 'certificate': 'Print certificate', 'opening': 'Opening the lesson...', 'checking': 'Checking the key...', 'ok': 'Saved. The key works', 'bad': 'Key rejected. Check that you copied all of it', 'unknown': 'Saved, but the key could not be checked', 'get_key': 'Get a key'})
