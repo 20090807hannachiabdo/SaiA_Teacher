@@ -716,6 +716,7 @@
         ["listening", "reading", "writing", "speaking", "overall"].forEach((k) =>
             a[k] !== undefined && html("p", `${k.toUpperCase()}: ${a[k]}`, "font-size:26px", box));
         html("p", a.advice, "white-space:pre-wrap", box);
+        if (["listening", "reading", "writing", "speaking"].some((k) => a[k] === undefined)) return;
         const get = html("button", "🎓 Get my certificate", "font:inherit;padding:10px 28px", box);
         get.onclick = () => {
             window.runTool("clear_board");
@@ -723,31 +724,62 @@
         };
     };
 
-    // Practice certificate from SaiA Teacher, saved as a PNG image
-    TOOLS.ielts_certificate = (a) => {
-        const blue = "#1e3a8a";
-        el("rect", { x: 20, y: 20, width: 960, height: 560, fill: "#ffffff", stroke: blue, "stroke-width": 8 });
-        text("SaiA Teacher", 500, 80, 30, blue, { "font-weight": "bold" });
-        text("Certificate of IELTS Practice", 500, 140, 42, INK, { "font-weight": "bold" });
-        text(window.CONFIG?.student || "Student", 500, 215, 38, COLORS.blue);
-        ["listening", "reading", "writing", "speaking"].forEach((k, i) => {
-            text(k.toUpperCase(), 200 + i * 200, 290, 22, INK);
-            text(a[k] ?? "-", 200 + i * 200, 340, 36, blue);
-        });
-        text(`Estimated overall band: ${a.overall ?? "-"}`, 500, 410, 32, INK);
-        text(new Date().toLocaleDateString("en-GB"), 190, 500, 22, INK);
-        text("Practice only. Not an official IELTS result.", 500, 555, 18, INK);
-        el("circle", { cx: 820, cy: 480, r: 70, fill: "none", stroke: COLORS.red, "stroke-width": 5 });
-        el("circle", { cx: 820, cy: 480, r: 58, fill: "none", stroke: COLORS.red, "stroke-width": 2 });
-        text("SaiA\nTEACHER", 820, 473, 22, COLORS.red, { "font-weight": "bold" });
+    // Practice certificate from SaiA Teacher: print it or save it as a PNG image
+    TOOLS.ielts_certificate = async (a) => {
+        const blue = "#12306b", gold = "#b08d3e";
+        // The logo is embedded so it also appears in the printed and saved copies
+        const logo = await fetch("/static/img/logo.png").then((r) => r.blob()).then((blob) => new Promise((done) => {
+            const reader = new FileReader();
+            reader.onload = () => done(reader.result);
+            reader.readAsDataURL(blob);
+        })).catch(() => null);
+        const level = [[8.5, "C2"], [7, "C1"], [5.5, "B2"], [4, "B1"], [0, "A2"]].find(([min]) => a.overall >= min)?.[1] || "-";
+        const band = (v) => (typeof v === "number" ? v.toFixed(1) : "-");
 
-        const frame = el("foreignObject", { x: 380, y: 455, width: 240, height: 60 });
-        const save = html("button", "⬇ Download", "font:20px sans-serif;padding:8px 40px", frame);
-        save.onclick = () => {
+        el("rect", { x: 10, y: 10, width: 980, height: 580, fill: "#ffffff", stroke: blue, "stroke-width": 10 });
+        el("rect", { x: 26, y: 26, width: 948, height: 548, fill: "none", stroke: gold, "stroke-width": 2 });
+        if (logo) el("image", { href: logo, x: 50, y: 45, width: 80, height: 80 });
+        text("SaiA Teacher", 500, 68, 24, blue, { "font-weight": "bold" });
+        text("IELTS Practice Certificate", 500, 118, 40, blue, { "font-family": "Georgia, serif" });
+        text("This certifies that", 500, 168, 18, INK);
+        text(window.CONFIG?.student || "Student", 500, 210, 36, INK, { "font-family": "Georgia, serif", "font-weight": "bold" });
+        el("line", { x1: 280, y1: 238, x2: 720, y2: 238, stroke: gold, "stroke-width": 2 });
+        text("completed all four skills of the practice test", 500, 265, 18, INK);
+        ["listening", "reading", "writing", "speaking"].forEach((k, i) => {
+            const x = 115 + i * 155;
+            el("rect", { x, y: 300, width: 140, height: 100, rx: 8, fill: "#f3f6fc", stroke: blue });
+            text(k[0].toUpperCase() + k.slice(1), x + 70, 325, 18, INK);
+            text(band(a[k]), x + 70, 368, 36, blue, { "font-weight": "bold" });
+        });
+        el("rect", { x: 750, y: 300, width: 140, height: 100, rx: 8, fill: blue });
+        text("Overall band", 820, 325, 18, "#ffffff");
+        text(band(a.overall), 820, 368, 40, "#ffffff", { "font-weight": "bold" });
+        text(`CEFR level (approximate): ${level}`, 500, 437, 20, INK);
+        text(`Date: ${new Date().toLocaleDateString("en-GB")}`, 180, 505, 18, INK);
+        text(`No. SA-${Date.now().toString(36).toUpperCase()}`, 820, 505, 18, INK);
+        text("Practice estimate by SaiA Teacher. Not an official IELTS result.", 500, 552, 15, "#555555");
+
+        const frame = el("foreignObject", { x: 320, y: 470, width: 360, height: 65 });
+        const style = "font:18px sans-serif;padding:8px 24px;margin:0 6px";
+        const print = html("button", "Print / PDF", style, frame);
+        const save = html("button", "Download PNG", style, frame);
+        const picture = () => {
             const copy = board.cloneNode(true);
             copy.querySelectorAll("foreignObject").forEach((node) => node.remove());
             copy.setAttribute("width", 1000);
             copy.setAttribute("height", 600);
+            return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+        };
+        print.onclick = () => {
+            const page = window.open("", "_blank");
+            if (!page) return;
+            page.document.write("<title>SaiA certificate</title><style>@page{size:A4 landscape;margin:8mm}body{margin:0}img{width:100%}</style>");
+            const img = page.document.createElement("img");
+            img.onload = () => page.print();
+            img.src = picture();
+            page.document.body.appendChild(img);
+        };
+        save.onclick = () => {
             const image = new Image();
             image.onload = () => {
                 const canvas = Object.assign(document.createElement("canvas"), { width: 2000, height: 1200 });
@@ -755,7 +787,7 @@
                 Object.assign(document.createElement("a"),
                     { href: canvas.toDataURL("image/png"), download: "SaiA-certificate.png" }).click();
             };
-            image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+            image.src = picture();
         };
     };
     FULL.push("ielts_reading", "ielts_listening", "ielts_writing", "ielts_speaking", "ielts_result", "ielts_certificate");
